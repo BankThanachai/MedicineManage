@@ -1,0 +1,190 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  ADMIN
+  HEAD
+  NURSE
+  VIEWER
+}
+
+enum DocType {
+  WITHDRAW
+  RETURN
+}
+
+enum EntryKind {
+  WITHDRAW
+  RETURN
+  ADJUST
+}
+
+model User {
+  id           Int       @id @default(autoincrement())
+  username     String    @unique
+  passwordHash String
+  prefix       String
+  firstName    String
+  lastName     String
+  position     String
+  ward         String
+  role         Role
+  active       Boolean   @default(true)
+  failedLogins Int       @default(0)
+  lockedUntil  DateTime? @db.Timestamptz(3)
+  lastLoginAt  DateTime? @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @db.Timestamptz(3)
+
+  sessions    Session[]
+  documents   Document[]
+  entries     LedgerEntry[]
+  stockChecks StockCheck[]
+  alertReads  AlertRead[]
+  auditLogs   AuditLog[]
+}
+
+/// Only the SHA-256 of the cookie token is stored.
+model Session {
+  tokenHash String   @id
+  userId    Int
+  expiresAt DateTime @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Drug {
+  id        Int       @id @default(autoincrement())
+  generic   String
+  strength  String
+  /// generic + strength, lower case without spaces: stops the same drug being added twice. Null once deleted
+  nameKey   String?   @unique
+  form      String
+  unit      String
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  deletedAt DateTime? @db.Timestamptz(3)
+
+  items StockItem[]
+}
+
+/// One drug with one expiry date. Its balance is the sum of its ledger entries.
+model StockItem {
+  id        Int      @id @default(autoincrement())
+  drugId    Int
+  expiry    DateTime @db.Date
+  /// the day it last went from 0 to in stock; the alert is never dated before this
+  enteredOn DateTime @db.Date
+
+  drug       Drug             @relation(fields: [drugId], references: [id])
+  entries    LedgerEntry[]
+  checkLines StockCheckLine[]
+  alertReads AlertRead[]
+
+  @@unique([drugId, expiry])
+}
+
+/// ใบเบิก (WITHDRAW) or ใบคืน (RETURN)
+model Document {
+  id        Int       @id @default(autoincrement())
+  no        String    @unique
+  type      DocType
+  docAt     DateTime  @db.Timestamptz(3)
+  place     String
+  note      String    @default("")
+  userId    Int
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  /// soft delete: its ledger entries stay but no longer count
+  deletedAt DateTime? @db.Timestamptz(3)
+
+  user    User          @relation(fields: [userId], references: [id])
+  entries LedgerEntry[]
+
+  @@index([type, docAt])
+}
+
+/// Last running number of each document prefix and month, e.g. "RQ-6912"
+model DocCounter {
+  prefix String @id
+  last   Int
+}
+
+/// Append-only (a trigger refuses UPDATE and DELETE). Positive = into the ward.
+model LedgerEntry {
+  id           Int       @id @default(autoincrement())
+  stockItemId  Int
+  kind         EntryKind
+  qty          Int
+  at           DateTime  @db.Timestamptz(3)
+  documentId   Int?
+  stockCheckId Int?
+  reason       String    @default("")
+  userId       Int
+  createdAt    DateTime  @default(now()) @db.Timestamptz(3)
+
+  stockItem  StockItem   @relation(fields: [stockItemId], references: [id])
+  document   Document?   @relation(fields: [documentId], references: [id])
+  stockCheck StockCheck? @relation(fields: [stockCheckId], references: [id])
+  user       User        @relation(fields: [userId], references: [id])
+
+  @@index([stockItemId])
+  @@index([at])
+  @@index([documentId])
+}
+
+model StockCheck {
+  id        Int       @id @default(autoincrement())
+  at        DateTime  @default(now()) @db.Timestamptz(3)
+  userId    Int
+  /// soft delete: its adjustments stay but no longer count
+  deletedAt DateTime? @db.Timestamptz(3)
+
+  user    User             @relation(fields: [userId], references: [id])
+  lines   StockCheckLine[]
+  entries LedgerEntry[]
+
+  @@index([at])
+}
+
+model StockCheckLine {
+  stockCheckId Int
+  stockItemId  Int
+  system       Int
+  counted      Int
+  reason       String @default("")
+
+  stockCheck StockCheck @relation(fields: [stockCheckId], references: [id])
+  stockItem  StockItem  @relation(fields: [stockItemId], references: [id])
+
+  @@id([stockCheckId, stockItemId])
+}
+
+/// The alert itself is worked out from the expiry date; only "who has read it" is stored.
+model AlertRead {
+  userId      Int
+  stockItemId Int
+  readAt      DateTime @default(now()) @db.Timestamptz(3)
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  stockItem StockItem @relation(fields: [stockItemId], references: [id], onDelete: Cascade)
+
+  @@id([userId, stockItemId])
+}
+
+model AuditLog {
+  id     Int      @id @default(autoincrement())
+  at     DateTime @default(now()) @db.Timestamptz(3)
+  userId Int
+  action String
+  detail String
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([at])
+}

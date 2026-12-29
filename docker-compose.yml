@@ -1,0 +1,23 @@
+# Only the database runs in Docker (`npm run db:up`); the web runs with `npm run dev`.
+name: medicine-manage
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: medicine
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: medicine
+      TZ: Asia/Bangkok
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U medicine"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  db_data:

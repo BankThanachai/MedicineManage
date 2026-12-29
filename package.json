@@ -1,0 +1,43 @@
+{
+  "name": "medicine-manage",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev -p 3002 -H localhost",
+    "build": "prisma generate && next build",
+    "start": "next start -p 3002",
+    "typecheck": "tsc --noEmit",
+    "db:up": "docker compose up -d --wait db",
+    "db:down": "docker compose stop db",
+    "db:migrate": "prisma migrate dev",
+    "db:generate": "prisma generate",
+    "admin:create": "tsx scripts/create-admin.ts",
+    "demo:load": "tsx scripts/demo.ts",
+    "test": "sh scripts/test.sh"
+  },
+  "dependencies": {
+    "@fontsource/inter": "6.0.1",
+    "@fontsource/noto-sans-thai": "6.0.0",
+    "@fontsource/sarabun": "6.0.1",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "bcryptjs": "3.0.3",
+    "dotenv": "18.0.10",
+    "exceljs": "4.4.0",
+    "next": "16.5.3",
+    "pg": "8.23.1",
+    "playwright-core": "1.66.1",
+    "prisma": "7.10.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "server-only": "0.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "@types/pg": "8.23.1",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "tsx": "4.23.18",
+    "typescript": "5.9.3"
+  }
+}
