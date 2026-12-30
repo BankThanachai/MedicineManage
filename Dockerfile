@@ -1,5 +1,9 @@
 # The web app with the Chromium it needs for Export PDF. Built by .github/workflows/image.yml.
-FROM node:24-bookworm-slim AS build
+# OpenSSL goes in before npm ci: Prisma downloads the engine that matches it
+FROM node:24-bookworm-slim AS base
+RUN apt-get update && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/*
+
+FROM base AS build
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY package*.json ./
@@ -10,7 +14,7 @@ RUN npm run build && rm -rf .next/cache .next/dev
 RUN npx esbuild scripts/create-admin.ts --bundle --platform=node --format=esm --packages=external --outfile=dist/create-admin.mjs
 RUN npm prune --omit=dev --no-audit --no-fund
 
-FROM node:24-bookworm-slim
+FROM base
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends chromium-headless-shell && rm -rf /var/lib/apt/lists/*
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 TZ=Asia/Bangkok CHROME_PATH=/usr/bin/chromium-headless-shell

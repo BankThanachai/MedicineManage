@@ -5,12 +5,14 @@ Database, รหัสผ่าน, backup และ port (3002, 5433) แยก
 
 คำสั่งในหน้านี้พิมพ์ใน Terminal บน Mac ทั้งหมด
 
+**สถานะ (30/12/2569):** ติดตั้งแล้วที่ https://medicine.gofitwork.com ทำครบทุกข้อ ยกเว้นข้อ 7 (backup ทุกวัน) ซึ่งยังไม่เปิดในช่วงทดสอบ ให้เปิดก่อนเริ่มใส่ข้อมูลจริง
+
 ## ติดตั้งครั้งแรก
 
 ### 1. ให้ GitHub build image
 
 push ขึ้น `main` แล้วรอให้แท็บ [Actions](https://github.com/BankThanachai/MedicineManage/actions) เป็นสีเขียว
-จากนั้นเปิดหน้า [package](https://github.com/users/BankThanachai/packages/container/medicinemanage/settings) แล้วเปลี่ยน visibility เป็น **Public** (ทำครั้งเดียว droplet จะได้ดึง image ได้โดยไม่ต้อง login)
+image เป็น public ตาม repo droplet จึงดึงได้โดยไม่ต้อง login
 
 ### 2. เช็คเครื่อง
 
