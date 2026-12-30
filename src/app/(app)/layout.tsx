@@ -1,5 +1,6 @@
 import { Icon } from '@/components/icons';
 import { Bell, Sidebar } from '@/components/shell';
+import { Toaster } from '@/components/toast';
 import { can, roleOf, shortName } from '@/lib/options';
 import { requireUser } from '@/lib/session';
 import { alertsFor } from '@/lib/stock';
@@ -20,6 +21,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </div>
         <main className="main" id="main" tabIndex={-1} style={{ outline: 'none' }}>{children}</main>
       </div>
+      <Toaster />
     </div>
   );
 }

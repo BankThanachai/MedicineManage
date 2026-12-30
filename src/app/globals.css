@@ -108,3 +108,8 @@ input[type=checkbox],input[type=radio]{width:18px;height:18px;margin:0;flex:none
 @media(min-width:901px){.hd .act{margin-top:-2px}.hd:has(.back) .act{margin-top:34px}}
 /* tablet: a narrower menu and margins, so the row buttons fit */
 @media(min-width:901px) and (max-width:1279px){.side{width:208px;padding-left:12px;padding-right:12px}.top,.main{padding-left:24px;padding-right:24px}}
+.toasts{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:60;width:min(440px,calc(100vw - 32px))}
+.toast{display:flex;align-items:flex-start;gap:12px;padding:14px 8px 14px 16px;border:1px solid #ABEFC6;border-radius:12px;background:#F0FDF4;box-shadow:0 12px 32px -8px rgba(15,23,42,.18);animation:toast .2s ease-out}.toast.bad{border-color:#F3C1BD;background:#FDF0EF}
+.toast>div{flex:1;min-width:0;overflow-wrap:anywhere}.toast strong{font-weight:600;color:var(--ok)}.toast.bad strong{color:var(--bad)}.toast p{font-size:14px}.toast .ib{margin:-8px 0;flex:none}
+.ti{display:flex;align-items:center;justify-content:center;width:24px;height:24px;flex:none;border-radius:50%;background:var(--ok);color:#fff}.toast.bad .ti{background:var(--bad)}
+@keyframes toast{from{opacity:0;transform:translateY(8px)}}@media(prefers-reduced-motion:reduce){.toast{animation:none}}
