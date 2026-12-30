@@ -1,0 +1,13 @@
+.git
+.github
+.claude
+.next
+node_modules
+backups
+docs
+deploy
+src/generated
+.env
+.env*
+*.tsbuildinfo
+.DS_Store

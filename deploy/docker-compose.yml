@@ -1,0 +1,47 @@
+# Production, on the droplet at /opt/medicine next to deploy.sh, backup.sh and .env.
+# The droplet also runs FitWork: nothing here is shared with it except the Caddy on the host.
+name: medicine
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
+
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: medicine
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?missing in .env}
+      POSTGRES_DB: medicine
+      TZ: Asia/Bangkok
+    # Docker goes around ufw: 127.0.0.1 is what keeps these ports private. 5432 and 3000 belong to FitWork
+    ports: ["127.0.0.1:${DB_PORT:-5433}:5432"]
+    volumes: ["db_data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U medicine -d medicine"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    mem_limit: 256m
+    logging: *logging
+
+  web:
+    # deploy.sh pulls the image and gives it this name
+    image: ${LOCAL_IMAGE:-medicine-manage}:current
+    pull_policy: never
+    restart: unless-stopped
+    init: true
+    environment:
+      DATABASE_URL: postgresql://medicine:${POSTGRES_PASSWORD}@db:5432/medicine
+      HOSPITAL_NAME: ${HOSPITAL_NAME:-}
+      NODE_OPTIONS: --max-old-space-size=320
+    ports: ["127.0.0.1:${WEB_PORT:-3002}:3002"]
+    depends_on:
+      db: { condition: service_healthy }
+    # includes the Chromium started for each PDF; keeps a problem here from taking FitWork's memory
+    mem_limit: 768m
+    logging: *logging
+
+volumes:
+  db_data:

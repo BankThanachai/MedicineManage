@@ -37,6 +37,10 @@ npm run dev                 # http://localhost:3002
 | `npm run db:migrate` | สร้าง migration หลังแก้ `prisma/schema.prisma` |
 | `npm run db:down` | ปิดฐานข้อมูล (ข้อมูลไม่หาย) |
 
+## ขึ้น production
+
+ดู [deploy/SETUP.md](deploy/SETUP.md) (droplet เดียวกับ FitWork, https://medicine.gofitwork.com)
+
 ## กฎของระบบ
 
 - ยอดคงเหลือ = ผลรวมของตาราง `LedgerEntry` (เบิก +, คืน −, ปรับยอด ±) แยกตามยาและวันหมดอายุ ตารางนี้เพิ่มได้อย่างเดียว ฐานข้อมูลไม่ยอมให้แก้หรือลบ ถ้าบันทึกผิดให้ลบใบนั้นแล้วบันทึกใหม่ หรือปรับยอดที่หน้าเช็ค stock

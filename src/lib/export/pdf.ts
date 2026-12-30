@@ -45,7 +45,15 @@ ${report.pdf.map((s, i) => `<section><h2>${report.pdf.length > 1 ? `${i + 1}. ` 
 <div class="sign">${sign('ผู้จัดทำ')}${sign('หัวหน้าหอผู้ป่วย')}</div></html>`;
 }
 
-export async function toPdf(report: Report, printed: string): Promise<Buffer> {
+/** One browser at a time: several at once could use up the memory of a small server. */
+let last: Promise<unknown> = Promise.resolve();
+export function toPdf(report: Report, printed: string): Promise<Buffer> {
+  const next = last.then(() => print(report, printed));
+  last = next.catch(() => {});
+  return next;
+}
+
+async function print(report: Report, printed: string): Promise<Buffer> {
   const html = toHtml(report, printed, await (fonts ??= loadFonts()));
   const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' });
   try {
