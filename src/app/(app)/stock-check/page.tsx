@@ -4,7 +4,7 @@ import { Button } from '@/components/button';
 import { DeleteButton } from '@/components/delete-button';
 import { Icon } from '@/components/icons';
 import { Head, PAGE_SIZE, Pager, Stat, Table } from '@/components/ui';
-import { checkedToday, deltas, recentDeltas } from '@/lib/checks';
+import { checkedToday, deltas, recentDeltas, shortDrugs } from '@/lib/checks';
 import { thDate, thDateTime, todayIso } from '@/lib/dates';
 import { db } from '@/lib/db';
 import { shortName, signed } from '@/lib/options';
@@ -19,7 +19,7 @@ export default async function Page({ searchParams }: { searchParams: Search }) {
   const today = todayIso(), total = await db.stockCheck.count({ where: { deletedAt: null } }), page = clampPage(Number(one((await searchParams).page)), total, PAGE_SIZE);
   const [done, week, checks] = await Promise.all([
     checkedToday(today), recentDeltas(today, 7),
-    db.stockCheck.findMany({ where: { deletedAt: null }, orderBy: [{ at: 'desc' }, { id: 'desc' }], skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE, include: { user: true, lines: true } }),
+    db.stockCheck.findMany({ where: { deletedAt: null }, orderBy: [{ at: 'desc' }, { id: 'desc' }], skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE, include: { user: true, drugs: true, lines: { include: { stockItem: { select: { drugId: true } } } } } }),
   ]);
   return (
     <>
@@ -31,14 +31,14 @@ export default async function Page({ searchParams }: { searchParams: Search }) {
       </div>
       <section className="sec" aria-labelledby="sc-h">
         <h2 id="sc-h">ประวัติการเช็ค</h2>
-        <Table min={940} cols={[['วันที่เช็ค', 19], ['ผู้เช็ค', 18], ['นับ (รายการ)', 12, true], ['ขาด', 9, true], ['เกิน', 9, true], ['ผลเช็ค', 14], [<span key="o" className="sr">จัดการ</span>, 19, true]]}>
+        <Table min={1040} cols={[['วันที่เช็ค', 17], ['ผู้เช็ค', 15], ['นับ (รายการ)', 10, true], ['ไม่ครบที่ต้องมี (ยา)', 13, true], ['ขาด', 7, true], ['เกิน', 7, true], ['ผลเช็ค', 12], [<span key="o" className="sr">จัดการ</span>, 19, true]]}>
           {checks.map((c) => {
-            const d = deltas(c.lines);
+            const d = deltas(c.lines), short = shortDrugs(c.drugs, c.lines);
             return (
               <tr key={c.id}>
-                <td><Link className="full" href={`/stock-check/${c.id}`}>{thDateTime(c.at)}</Link></td><td className="mute">{shortName(c.user)}</td><td className="r">{c.lines.length}</td>
+                <td><Link className="full" href={`/stock-check/${c.id}`}>{thDateTime(c.at)}</Link></td><td className="mute">{shortName(c.user)}</td><td className="r">{c.lines.length}</td><td className="r">{c.drugs.length ? <span className={short ? 'neg' : undefined}>{short}</span> : '–'}</td>
                 <td className="r"><span className={d.short < 0 ? 'neg' : undefined}>{signed(d.short)}</span></td><td className="r">{signed(d.over)}</td>
-                <td><span className={d.off ? 'st warn' : 'st ok'}>{d.off ? `ไม่ตรง ${d.off}` : 'ตรงทั้งหมด'}</span></td><td className="r nw"><span className="ra"><Button theme="secondary" size="sm" href={`/stock-check/${c.id}`} aria-label={`ดูรายละเอียดผลเช็ค ${thDateTime(c.at)}`}>ดูรายละเอียด</Button><DeleteButton kind="stockCheck" id={c.id} name={`ผลเช็ค ${thDateTime(c.at)}`} text="ผลเช็คครั้งนี้จะไม่แสดงในประวัติ และยอดที่ปรับจากการเช็คครั้งนี้จะถูกยกเลิก" /></span></td>
+                <td><span className={d.off ? 'st warn' : 'st ok'}>{d.off ? `ไม่ตรงระบบ ${d.off}` : 'ตรงระบบ'}</span></td><td className="r nw"><span className="ra"><Button theme="secondary" size="sm" href={`/stock-check/${c.id}`} aria-label={`ดูรายละเอียดผลเช็ค ${thDateTime(c.at)}`}>ดูรายละเอียด</Button><DeleteButton kind="stockCheck" id={c.id} name={`ผลเช็ค ${thDateTime(c.at)}`} text="ผลเช็คครั้งนี้จะไม่แสดงในประวัติ และยอดที่ปรับจากการเช็คครั้งนี้จะถูกยกเลิก" /></span></td>
               </tr>
             );
           })}

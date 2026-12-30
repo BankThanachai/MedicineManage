@@ -2,31 +2,38 @@
 import { useEffect, useState, useTransition } from 'react';
 import { saveStockCheck } from '@/app/actions';
 import { Button } from '@/components/button';
-import { Done, Head, Options, Pager, slicePage, Table } from '@/components/ui';
+import { CheckTable } from '@/components/check-table';
+import { Done, Head, Options, Pager, slicePage } from '@/components/ui';
+import { isShort, type Group } from '@/lib/compare';
 import { thDate } from '@/lib/dates';
-import { REASONS, signed } from '@/lib/options';
+import { REASONS } from '@/lib/options';
 
-type Item = { id: number; drug: string; unit: string; expiry: string; system: number };
-type Tab = 'all' | 'todo' | 'off';
+type Tab = 'all' | 'todo' | 'short' | 'off';
 
-export function CheckForm({ items: fresh, sub }: { items: Item[]; sub: string }) {
-  const [items] = useState(fresh); // saving refreshes the page's data; the list being counted must not change under the user
+export function CheckForm({ groups: given, sub }: { groups: Group[]; sub: string }) {
+  const [fresh] = useState(given); // saving refreshes the page's data; the list being counted must not change under the user
   const [counts, setCounts] = useState<Record<number, string>>({}), [why, setWhy] = useState<Record<number, string>>({});
-  // rows shown by the current tab, fixed when the tab is picked so a row does not vanish while typing
+  // drugs shown by the current tab, fixed when the tab is picked so a drug does not vanish while typing
   const [view, setView] = useState<{ tab: Tab; ids: number[] | null; page: number }>({ tab: 'all', ids: null, page: 1 });
   const [tried, setTried] = useState(false), [error, setError] = useState(''), [saved, setSaved] = useState(false);
   const [pending, start] = useTransition();
 
-  const all = items.map((i) => {
-    const val = counts[i.id] ?? '', typed = val !== '', ok = /^\d{1,6}$/.test(val) && Number(val) <= 100_000, diff = ok ? Number(val) - i.system : 0;
-    return { ...i, val, typed, ok, diff, off: ok && diff !== 0, reason: why[i.id] ?? (diff < 0 ? REASONS[0] : REASONS[3]) };
-  });
-  const test: Record<Tab, (r: (typeof all)[number]) => boolean> = { all: () => true, todo: (r) => !r.ok, off: (r) => r.off };
-  const show = (tab: Tab) => setView({ tab, ids: tab === 'all' ? null : all.filter(test[tab]).map((r) => r.id), page: 1 });
-  const list = view.ids ? all.filter((r) => view.ids!.includes(r.id)) : all;
+  const groups = fresh.map((g) => ({ ...g, lots: g.lots.map((l) => {
+    const val = counts[l.key] ?? '', typed = val !== '', ok = /^\d{1,6}$/.test(val) && Number(val) <= 100_000, diff = ok ? Number(val) - l.system : 0;
+    const label = `${g.drug} หมดอายุ ${thDate(l.expiry)}`, reason = why[l.key] ?? (diff < 0 ? REASONS[0] : REASONS[3]);
+    return {
+      ...l, val, typed, diff, reason, counted: ok ? Number(val) : null, bad: typed && !ok,
+      input: <input className={typed && !ok ? 'in bad' : 'in'} type="number" min={0} step={1} inputMode="numeric" autoComplete="off" aria-label={`นับได้จริง ${label}`} value={val} onChange={(e) => setCounts({ ...counts, [l.key]: e.target.value })} style={{ width: 96, textAlign: 'right' }} />,
+      why: diff !== 0 && <select className="in" aria-label={`สาเหตุ ${label}`} value={reason} onChange={(e) => setWhy({ ...why, [l.key]: e.target.value })}><Options of={REASONS} /></select>,
+    };
+  }) }));
+  type Row = (typeof groups)[number];
+  const all = groups.flatMap((g) => g.lots);
+  const test: Record<Tab, (g: Row) => boolean> = { all: () => true, todo: (g) => g.lots.some((l) => l.counted === null), short: isShort, off: (g) => g.lots.some((l) => l.diff) };
+  const show = (tab: Tab) => setView({ tab, ids: tab === 'all' ? null : groups.filter(test[tab]).map((g) => g.drugId), page: 1 });
+  const list = view.ids ? groups.filter((g) => view.ids!.includes(g.drugId)) : groups;
   const { page, rows } = slicePage(list, view.page);
-  const counted = all.filter((r) => r.ok).length, left = all.length - counted, off = all.filter((r) => r.off);
-  const short = off.reduce((t, r) => t + Math.min(r.diff, 0), 0), over = off.reduce((t, r) => t + Math.max(r.diff, 0), 0);
+  const counted = all.filter((l) => l.counted !== null).length, left = all.length - counted, off = all.filter((l) => l.diff), short = groups.filter(isShort).length;
 
   const dirty = !saved && Object.keys(counts).length > 0;
   useEffect(() => {
@@ -40,7 +47,7 @@ export function CheckForm({ items: fresh, sub }: { items: Item[]; sub: string })
     if (left) { setTried(true); return show('todo'); }
     setError('');
     start(async () => {
-      const r = await saveStockCheck(all.map((x) => ({ itemId: x.id, system: x.system, counted: Number(x.val), reason: x.off ? x.reason : '' })));
+      const r = await saveStockCheck(all.map((l) => ({ itemId: l.key, system: l.system, counted: Number(l.val), reason: l.diff ? l.reason : '' })));
       if (r.ok) setSaved(true); else setError(r.error);
     });
   };
@@ -48,7 +55,7 @@ export function CheckForm({ items: fresh, sub }: { items: Item[]; sub: string })
   if (saved) return (
     <>
       <Head title="เช็ค stock วันนี้" sub={sub} back={back} />
-      <Done title={off.length ? `ปรับยอดแล้ว ${off.length} รายการ` : 'ยอดตรงกับระบบทุกรายการ'} text={off.length ? `ขาด ${signed(short)} · เกิน ${signed(over)} หน่วย ยอดคงเหลือในระบบตรงกับที่นับได้แล้ว` : `นับครบ ${all.length} รายการ ไม่ต้องปรับยอด`}>
+      <Done title={off.length ? `ปรับยอดแล้ว ${off.length} รายการ` : 'ยอดตรงกับระบบทุกรายการ'} text={`${off.length ? 'ยอดคงเหลือในระบบตรงกับที่นับได้แล้ว' : `นับครบ ${all.length} รายการ ไม่ต้องปรับยอด`}${short ? ` · มียาไม่ครบตามที่ต้องมี ${short} ตัว` : ''}`}>
         <Button href="/stock-check">กลับหน้าเช็ค stock</Button><Button theme="primary" href="/reports/stock">ดูยอดคงเหลือ</Button>
       </Done>
     </>
@@ -65,24 +72,15 @@ export function CheckForm({ items: fresh, sub }: { items: Item[]; sub: string })
       <section className="sec" aria-label="รายการนับยา">
         <div className="row" style={{ borderBottom: '1px solid var(--line)' }}>
           <div className="tabs" role="group" aria-label="กรองรายการ" style={{ border: 0 }}>
-            {([['all', 'ทั้งหมด'], ['todo', 'ยังไม่นับ'], ['off', 'ไม่ตรง']] as [Tab, string][]).map(([k, label]) => <button key={k} type="button" className={view.tab === k ? 'tab on' : 'tab'} aria-pressed={view.tab === k} onClick={() => show(k)}>{label} <span className="num">{all.filter(test[k]).length}</span></button>)}
+            {([['all', 'ทั้งหมด'], ['todo', 'ยังไม่นับ'], ['short', 'ไม่ครบที่ต้องมี'], ['off', 'ไม่ตรงระบบ']] as [Tab, string][]).map(([k, label]) => <button key={k} type="button" className={view.tab === k ? 'tab on' : 'tab'} aria-pressed={view.tab === k} onClick={() => show(k)}>{label} <span className="num">{groups.filter(test[k]).length}</span></button>)}
           </div>
-          <Button theme="text" onClick={() => setCounts({ ...counts, ...Object.fromEntries(all.filter((r) => !r.typed).map((r) => [r.id, String(r.system)])) })}>ที่เหลือตรงกับระบบ</Button>
+          <Button theme="text" onClick={() => setCounts({ ...counts, ...Object.fromEntries(all.filter((l) => !l.typed).map((l) => [l.key, String(l.system)])) })}>ที่เหลือตรงกับระบบ</Button>
         </div>
-        <Table min={860} cols={[['ยา', 27], ['วันหมดอายุ', 15], ['ในระบบ', 13, true], ['นับได้จริง', 14, true], ['ต่าง', 10, true], ['สาเหตุ', 21]]}>
-          {rows.map((r) => (
-            <tr key={r.id}>
-              <td className="n">{r.drug}</td><td>{thDate(r.expiry)}</td><td className="r">{r.system}<span className="u"> {r.unit}</span></td>
-              <td className="r"><input className={r.typed && !r.ok ? 'in bad' : 'in'} type="number" min={0} step={1} inputMode="numeric" autoComplete="off" aria-label={`นับได้จริง ${r.drug} หมดอายุ ${thDate(r.expiry)}`} value={r.val} onChange={(e) => setCounts({ ...counts, [r.id]: e.target.value })} style={{ width: 104, textAlign: 'right' }} /></td>
-              <td className="r"><span className={r.typed && !r.ok ? 'neg' : !r.typed ? 'none' : r.diff < 0 ? 'neg' : r.diff > 0 ? 'pos' : 'even'}>{r.typed && !r.ok ? 'ไม่ถูกต้อง' : !r.typed ? '—' : r.diff ? signed(r.diff) : 'ตรง'}</span></td>
-              <td>{r.off && <select className="in" aria-label={`สาเหตุ ${r.drug} หมดอายุ ${thDate(r.expiry)}`} value={r.reason} onChange={(e) => setWhy({ ...why, [r.id]: e.target.value })}><Options of={REASONS} /></select>}</td>
-            </tr>
-          ))}
-        </Table>
+        <CheckTable groups={rows} />
         {!list.length && <div className="empty">ไม่มีรายการในกลุ่มนี้</div>}
-        <Pager page={page} total={list.length} unit="รายการ" go={(n) => setView({ ...view, page: n })} />
+        <Pager page={page} total={list.length} unit="ยา" go={(n) => setView({ ...view, page: n })} />
         <div className="row" style={{ paddingTop: 20, borderTop: '1px solid var(--line)' }}>
-          <div className="act num mute" role="status" style={{ gap: '4px 24px' }}><span>นับแล้ว <b className="pos">{counted}/{all.length}</b></span><span>ไม่ตรง <b className="pos">{off.length}</b> รายการ</span><span>ขาด <b className={short < 0 ? 'neg' : 'pos'}>{signed(short)}</b></span><span>เกิน <b className="pos">{signed(over)}</b></span></div>
+          <div className="act num mute" role="status" style={{ gap: '4px 24px' }}><span>นับแล้ว <b className="pos">{counted}/{all.length}</b></span><span>ไม่ครบที่ต้องมี <b className={short ? 'neg' : 'pos'}>{short}</b> ยา</span><span>ไม่ตรงระบบ <b className="pos">{off.length}</b> รายการ</span></div>
           <div className="act">
             {left > 0 && <span className={tried ? 'err' : 'small'} role="alert">{tried ? 'นับให้ครบก่อนบันทึก ' : ''}เหลืออีก {left} รายการ</span>}
             <Button href="/stock-check">ยกเลิก</Button><Button theme="primary" onClick={save} disabled={pending}>{pending ? 'กำลังบันทึก…' : 'บันทึกและปรับยอด'}</Button>

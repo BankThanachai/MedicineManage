@@ -68,10 +68,13 @@ model Drug {
   nameKey   String?   @unique
   form      String
   unit      String
+  /// how many the ward must hold, all expiry dates together. Null only for drugs added before this existed
+  required  Int?
   createdAt DateTime  @default(now()) @db.Timestamptz(3)
   deletedAt DateTime? @db.Timestamptz(3)
 
-  items StockItem[]
+  items      StockItem[]
+  checkDrugs StockCheckDrug[]
 }
 
 /// One drug with one expiry date. Its balance is the sum of its ledger entries.
@@ -147,9 +150,22 @@ model StockCheck {
 
   user    User             @relation(fields: [userId], references: [id])
   lines   StockCheckLine[]
+  drugs   StockCheckDrug[]
   entries LedgerEntry[]
 
   @@index([at])
+}
+
+/// What each drug had to have on the day of the check, also for drugs with none in stock
+model StockCheckDrug {
+  stockCheckId Int
+  drugId       Int
+  required     Int
+
+  stockCheck StockCheck @relation(fields: [stockCheckId], references: [id])
+  drug       Drug       @relation(fields: [drugId], references: [id])
+
+  @@id([stockCheckId, drugId])
 }
 
 model StockCheckLine {

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { compare, isShort } from '@/lib/compare';
 import { addMonths, atNow, isoOf, isIsoDate, parseThDate, thDate } from '@/lib/dates';
 import { alertDate, isNear, timeLeft } from '@/lib/expiry';
 import { shortName } from '@/lib/options';
@@ -62,4 +63,12 @@ test('sign-in attempts per address', () => {
   giveBack('a');
   assert.ok(takeAttempt('a', t) && !takeAttempt('a', t));
   assert.ok(takeAttempt('a', t + 5 * 60_000));
+});
+
+test('a count is compared with the required amount and with the system', () => {
+  const g = (required: number | null, ...lots: [number, number | null][]) => ({ drugId: 1, drug: 'A', unit: 'vial', required, lots: lots.map(([system, counted], key) => ({ key, expiry: '2027-01-01', system, counted })) });
+  assert.deepEqual(compare(g(20, [8, 8], [10, 7])), { system: 18, counted: 15, diff: -3, gap: -5 });
+  assert.deepEqual(compare(g(10, [8, 8], [4, null])), { system: 12, counted: null, diff: null, gap: null }); // not finished counting
+  assert.deepEqual(compare(g(10)), { system: 0, counted: 0, diff: 0, gap: -10 }); // none in stock
+  assert.deepEqual([g(10, [9, 9]), g(10, [9, 10]), g(null, [9, 0]), g(10)].map(isShort), [true, false, false, true]);
 });

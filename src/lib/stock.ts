@@ -115,14 +115,15 @@ async function lowestSince(tx: Tx, ids: number[], day: string) {
 
 // ---------- drugs
 
-export type DrugInput = { generic: string; strength: string; form: string; unit: string };
+export type DrugInput = { generic: string; strength: string; form: string; unit: string; required: number };
 
 const cleanDrug = (x: DrugInput) => {
-  const d = { generic: x.generic.trim().replace(/\s+/g, ' '), strength: x.strength.trim().replace(/\s+/g, ' '), form: x.form, unit: x.unit };
+  const d = { generic: x.generic.trim().replace(/\s+/g, ' '), strength: x.strength.trim().replace(/\s+/g, ' '), form: x.form, unit: x.unit, required: x.required };
   if (!d.generic) throw new RuleError('ใส่ชื่อสามัญของยา');
   if (!d.strength) throw new RuleError('ใส่ความแรงของยา');
   if (d.generic.length > 120 || d.strength.length > 60) throw new RuleError('ชื่อยาหรือความแรงยาวเกินไป');
   if (!FORMS.includes(d.form) || !UNITS.includes(d.unit)) throw new RuleError('เลือกรูปแบบและหน่วยนับจากรายการ');
+  if (!isQty(d.required)) throw new RuleError('ใส่จำนวนที่ต้องมีเป็นเลขจำนวนเต็มตั้งแต่ 1');
   return { ...d, nameKey: nameKey(d.generic, d.strength) };
 };
 const isDuplicate = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002';
@@ -136,10 +137,10 @@ export async function saveDrug(userId: number, input: DrugInput, id?: number) {
         const old = await tx.drug.findFirst({ where: { id, deletedAt: null } });
         if (!old) throw new RuleError('ไม่พบยานี้');
         if (old.unit !== data.unit && (await drugInUse(id, tx))) throw new RuleError('ยานี้มีรายการเบิกแล้ว จึงเปลี่ยนหน่วยนับไม่ได้');
-        await tx.auditLog.create({ data: { userId, action: 'drug.update', detail: `${drugName(old)} (${old.form}, ${old.unit}) → ${drugName(data)} (${data.form}, ${data.unit})` } });
+        await tx.auditLog.create({ data: { userId, action: 'drug.update', detail: `${drugName(old)} (${old.form}, ${old.unit}, ต้องมี ${old.required ?? '-'}) → ${drugName(data)} (${data.form}, ${data.unit}, ต้องมี ${data.required})` } });
         return tx.drug.update({ where: { id }, data });
       }
-      await tx.auditLog.create({ data: { userId, action: 'drug.create', detail: drugName(data) } });
+      await tx.auditLog.create({ data: { userId, action: 'drug.create', detail: `${drugName(data)} ต้องมี ${data.required}` } });
       return tx.drug.create({ data });
     });
   } catch (e) {
@@ -261,9 +262,12 @@ export async function saveStockCheck(userId: number, input: CountInput[], now = 
     // someone saved a document while this count was being typed
     if (ids.length !== input.length || input.some((c) => balances.get(c.itemId) !== c.system))
       throw new RuleError('มีการเบิก คืน หรือปรับยอดระหว่างที่นับ โหลดหน้านี้ใหม่เพื่อดูยอดล่าสุดแล้วนับอีกครั้ง');
+    // kept with the check, so changing a drug later does not rewrite old results
+    const drugs = await tx.drug.findMany({ where: { deletedAt: null, required: { not: null } }, select: { id: true, required: true } });
     return tx.stockCheck.create({
       data: {
         at: now, userId,
+        drugs: { create: drugs.map((d) => ({ drugId: d.id, required: d.required! })) },
         lines: { create: input.map((c) => ({ stockItemId: c.itemId, system: c.system, counted: c.counted, reason: c.counted === c.system ? '' : c.reason })) },
         entries: { create: input.filter((c) => c.counted !== c.system).map((c) => ({ stockItemId: c.itemId, kind: 'ADJUST' as const, qty: c.counted - c.system, at: now, reason: c.reason, userId })) },
       },

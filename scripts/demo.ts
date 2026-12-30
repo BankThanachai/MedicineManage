@@ -8,10 +8,10 @@ import { toDbDate } from '@/lib/dates';
 import { nameKey } from '@/lib/options';
 import type { EntryKind, Role } from '@/generated/prisma/enums';
 
-const DRUGS: [string, string, string, string][] = [
-  ['Ceftriaxone', '1 g', 'ยาฉีด', 'vial'], ['Omeprazole', '40 mg', 'ยาฉีด', 'vial'], ['Metoclopramide', '10 mg', 'ยาฉีด', 'amp'],
-  ['Furosemide', '20 mg', 'ยาฉีด', 'amp'], ['Paracetamol', '500 mg', 'ยาเม็ด', 'tab'], ['Enoxaparin', '40 mg', 'ยาฉีด', 'syringe'],
-  ['Amoxicillin', '500 mg', 'แคปซูล', 'cap'], ['NSS', '0.9% 1000 ml', 'สารน้ำ', 'ขวด'], ['Insulin RI', '100 u/ml', 'ยาฉีด', 'vial'], ['Morphine', '10 mg/ml', 'ยาฉีด', 'amp'],
+const DRUGS: [string, string, string, string, number][] = [
+  ['Ceftriaxone', '1 g', 'ยาฉีด', 'vial', 20], ['Omeprazole', '40 mg', 'ยาฉีด', 'vial', 20], ['Metoclopramide', '10 mg', 'ยาฉีด', 'amp', 10],
+  ['Furosemide', '20 mg', 'ยาฉีด', 'amp', 20], ['Paracetamol', '500 mg', 'ยาเม็ด', 'tab', 250], ['Enoxaparin', '40 mg', 'ยาฉีด', 'syringe', 10],
+  ['Amoxicillin', '500 mg', 'แคปซูล', 'cap', 60], ['NSS', '0.9% 1000 ml', 'สารน้ำ', 'ขวด', 36], ['Insulin RI', '100 u/ml', 'ยาฉีด', 'vial', 3], ['Morphine', '10 mg/ml', 'ยาฉีด', 'amp', 5],
 ];
 const USERS: [string, string, string, string, string, Role, boolean][] = [
   ['kamonwan.s', 'พว.', 'กมลวรรณ', 'สุขใจ', 'หัวหน้าหอผู้ป่วย', 'ADMIN', true],
@@ -68,8 +68,8 @@ async function main() {
     const users = new Map<string, number>(), drugs = new Map<string, number>(), items = new Map<string, { id: number; bal: number }>();
     for (const [username, prefix, firstName, lastName, position, role, active] of USERS)
       users.set(username, (await tx.user.create({ data: { username, prefix, firstName, lastName, position, role, active, ward: 'ศัลยกรรมหญิง', passwordHash } })).id);
-    for (const [generic, strength, form, unit] of DRUGS)
-      drugs.set(generic, (await tx.drug.create({ data: { generic, strength, form, unit, nameKey: nameKey(generic, strength) } })).id);
+    for (const [generic, strength, form, unit, required] of DRUGS)
+      drugs.set(generic, (await tx.drug.create({ data: { generic, strength, form, unit, required, nameKey: nameKey(generic, strength) } })).id);
     const time = (s: string) => new Date(s.replace(' ', 'T') + ':00+07:00');
     const events = [
       ...DOCS.map(([no, at, by, lines]) => ({ at, by, no, lines: lines.map(([d, e, q]): [string, string, number, string] => [d, e, no.startsWith('RQ') ? q : -q, '']) })),
@@ -97,6 +97,7 @@ async function main() {
         await tx.stockCheck.create({
           data: {
             at, userId, entries: { create: entries },
+            drugs: { create: DRUGS.map(([generic, , , , required]) => ({ drugId: drugs.get(generic)!, required })) },
             lines: { create: counted.map((i) => ({ stockItemId: i.id, system: i.bal, counted: i.bal + (diff.get(i.id)?.qty ?? 0), reason: diff.get(i.id)?.reason ?? '' })) },
           },
         });

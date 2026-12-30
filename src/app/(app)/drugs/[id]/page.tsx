@@ -14,5 +14,5 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const drug = id ? await db.drug.findUnique({ where: { id, deletedAt: null } }) : null;
   if (!drug) notFound();
   const taken = (await db.drug.findMany({ where: { id: { not: id }, deletedAt: null }, select: { nameKey: true } })).flatMap((d) => d.nameKey ?? []);
-  return <DrugForm drug={{ id, generic: drug.generic, strength: drug.strength, form: drug.form, unit: drug.unit }} taken={taken} unitLocked={await drugInUse(id)} canMove={false} />;
+  return <DrugForm drug={{ id, generic: drug.generic, strength: drug.strength, form: drug.form, unit: drug.unit, required: String(drug.required ?? '') }} taken={taken} unitLocked={await drugInUse(id)} canMove={false} />;
 }

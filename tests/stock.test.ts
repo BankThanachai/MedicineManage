@@ -1,6 +1,7 @@
 // Runs against its own database (medicine_test), never the real one: see scripts/test.sh
 import assert from 'node:assert/strict';
 import test, { after, before, beforeEach } from 'node:test';
+import { shortDrugs } from '@/lib/checks';
 import { db } from '@/lib/db';
 import { can, ROLES } from '@/lib/options';
 import { alertsFor, createDocument, deleteDocument, deleteDrug, deleteStockCheck, drugInUse, findDocument, listDocuments, markRead, movementSums, saveDrug, saveStockCheck, stockItems, transactions } from '@/lib/stock';
@@ -14,10 +15,10 @@ const doc = (type: 'WITHDRAW' | 'RETURN', lines: [number, string, number][], dat
 const balances = async () => (await stockItems()).map((i) => [i.expiry, i.balance]);
 
 beforeEach(async () => {
-  await db.$executeRawUnsafe('TRUNCATE "User","Session","Drug","StockItem","Document","DocCounter","LedgerEntry","StockCheck","StockCheckLine","AlertRead","AuditLog" RESTART IDENTITY CASCADE');
+  await db.$executeRawUnsafe('TRUNCATE "User","Session","Drug","StockItem","Document","DocCounter","LedgerEntry","StockCheck","StockCheckLine","StockCheckDrug","AlertRead","AuditLog" RESTART IDENTITY CASCADE');
   admin = (await db.user.create({ data: { ...person, username: 'admin', role: 'ADMIN', passwordHash: 'x' } })).id;
-  drug = (await saveDrug(admin, { generic: 'Ceftriaxone', strength: '1 g', form: 'ยาฉีด', unit: 'vial' })).id;
-  other = (await saveDrug(admin, { generic: 'Morphine', strength: '10 mg/ml', form: 'ยาฉีด', unit: 'amp' })).id;
+  drug = (await saveDrug(admin, { generic: 'Ceftriaxone', strength: '1 g', form: 'ยาฉีด', unit: 'vial', required: 10 })).id;
+  other = (await saveDrug(admin, { generic: 'Morphine', strength: '10 mg/ml', form: 'ยาฉีด', unit: 'amp', required: 10 })).id;
 });
 before(async () => { await db.$connect(); });
 after(async () => { await db.$disconnect(); });
@@ -134,10 +135,10 @@ test('ledger entries cannot be changed or deleted', async () => {
   await assert.rejects(db.ledgerEntry.deleteMany(), /append-only/);
 });
 test('the same drug cannot be added twice; unit is fixed once used', async () => {
-  await assert.rejects(saveDrug(admin, { generic: ' ceftriaxone ', strength: '1g', form: 'ยาฉีด', unit: 'vial' }), /ในระบบแล้ว/);
-  await saveDrug(admin, { generic: 'Ceftriaxone', strength: '2 g', form: 'ยาฉีด', unit: 'amp' }, drug);
+  await assert.rejects(saveDrug(admin, { generic: ' ceftriaxone ', strength: '1g', form: 'ยาฉีด', unit: 'vial', required: 10 }), /ในระบบแล้ว/);
+  await saveDrug(admin, { generic: 'Ceftriaxone', strength: '2 g', form: 'ยาฉีด', unit: 'amp', required: 10 }, drug);
   await doc('WITHDRAW', [[drug, '2027-06-02', 1]]);
-  await assert.rejects(saveDrug(admin, { generic: 'Ceftriaxone', strength: '2 g', form: 'ยาฉีด', unit: 'vial' }, drug), /หน่วยนับ/);
+  await assert.rejects(saveDrug(admin, { generic: 'Ceftriaxone', strength: '2 g', form: 'ยาฉีด', unit: 'vial', required: 10 }, drug), /หน่วยนับ/);
 });
 test('a deleted document stays in the database but counts nowhere', async () => {
   const a = await doc('WITHDRAW', [[drug, '2027-06-02', 10]]), b = await doc('WITHDRAW', [[drug, '2027-06-02', 4], [other, '2027-06-10', 2]]);
@@ -184,12 +185,12 @@ test('a drug with transactions cannot be deleted; an unused one can, and can be 
   await deleteDrug(admin, drug);
   assert.ok((await db.drug.findUnique({ where: { id: drug } }))?.deletedAt);
   await assert.rejects(doc('WITHDRAW', [[drug, '2027-06-02', 1]]), /ทะเบียน/);
-  await assert.rejects(saveDrug(admin, { generic: 'X', strength: '1 g', form: 'ยาฉีด', unit: 'vial' }, drug), /ไม่พบ/);
+  await assert.rejects(saveDrug(admin, { generic: 'X', strength: '1 g', form: 'ยาฉีด', unit: 'vial', required: 10 }, drug), /ไม่พบ/);
   await assert.rejects(deleteDrug(admin, drug), /ลบไปแล้ว/);
-  assert.notEqual((await saveDrug(admin, { generic: 'Ceftriaxone', strength: '1 g', form: 'ยาฉีด', unit: 'vial' })).id, drug);
+  assert.notEqual((await saveDrug(admin, { generic: 'Ceftriaxone', strength: '1 g', form: 'ยาฉีด', unit: 'vial', required: 10 })).id, drug);
   // deleted while a document for it is being saved: never both
   for (let n = 0; n < 5; n++) {
-    const d = (await saveDrug(admin, { generic: `T${n}`, strength: '1', form: 'ยาฉีด', unit: 'vial' })).id;
+    const d = (await saveDrug(admin, { generic: `T${n}`, strength: '1', form: 'ยาฉีด', unit: 'vial', required: 10 })).id;
     const x = await Promise.allSettled([doc('WITHDRAW', [[d, '2027-06-02', 1]]), deleteDrug(admin, d)]);
     assert.equal(x.filter((y) => y.status === 'fulfilled').length, 1);
   }
@@ -238,4 +239,25 @@ test('there is always one active admin', async () => {
 test('roles match the approved table', () => {
   const row = (id: string) => (['view', 'move', 'check', 'drugs', 'reports', 'export', 'users'] as const).map((p) => +can(id as 'ADMIN', p)).join('');
   assert.deepEqual(ROLES.map((r) => row(r.id)), ['1111111', '1111110', '1110100', '1000110']);
+});
+
+test('a drug needs the amount the ward must hold', async () => {
+  const x = { generic: 'NSS', strength: '0.9%', form: 'สารน้ำ', unit: 'ขวด' };
+  for (const required of [0, -1, 1.5, NaN, 100_001, undefined, null, '5'] as number[]) await assert.rejects(saveDrug(admin, { ...x, required }), /จำนวนที่ต้องมี/);
+  const { id } = await saveDrug(admin, { ...x, required: 5 });
+  assert.equal((await saveDrug(admin, { ...x, required: 8 }, id)).required, 8);
+  await assert.rejects(saveDrug(admin, { ...x, required: 0 }, id), /จำนวนที่ต้องมี/);
+  assert.equal((await db.drug.findUniqueOrThrow({ where: { id } })).required, 8);
+});
+
+test('a stock check keeps what each drug had to have that day', async () => {
+  await doc('WITHDRAW', [[drug, '2027-06-02', 6], [drug, '2027-10-31', 6]]); // must have 10, has 12; the other must have 10, has none
+  const [a, b] = await stockItems();
+  const check = await saveStockCheck(admin, [{ itemId: a.id, system: 6, counted: 6, reason: '' }, { itemId: b.id, system: 6, counted: 3, reason: 'หาไม่พบ' }], NOW);
+  await saveDrug(admin, { generic: 'Ceftriaxone', strength: '1 g', form: 'ยาฉีด', unit: 'vial', required: 2 }, drug);
+  const { drugs, lines } = await db.stockCheck.findUniqueOrThrow({ where: { id: check.id }, include: { drugs: { orderBy: { drugId: 'asc' } }, lines: { include: { stockItem: true } } } });
+  assert.deepEqual(drugs.map((d) => [d.drugId, d.required]), [[drug, 10], [other, 10]]);
+  assert.equal(shortDrugs(drugs, lines), 2); // 6 + 3 of 10, and 0 of 10
+  assert.equal(shortDrugs([{ drugId: drug, required: 9 }], lines), 0);
+  assert.deepEqual(await balances(), [['2027-06-02', 6], ['2027-10-31', 3]]); // the ledger follows the count, not the required amount
 });

@@ -28,11 +28,12 @@ export default async function Page({ searchParams }: { searchParams: Search }) {
       <Head title="รายการยา" sub={`${drugs.length} รายการ`}>{edit && <Button theme="primary" href="/drugs/new"><Icon name="plus" size={18} width={2} />เพิ่มยาใหม่</Button>}</Head>
       <section className="sec" aria-label="ตารางรายการยา">
         <SearchBox label="ค้นหายา" placeholder="ค้นหาชื่อยา…" value={q} />
-        <Table cols={[['ยา', 28], ['รูปแบบ', 13], ['คงเหลือ', 13, true], ['หมดอายุเร็วสุด', 14], ['สถานะ', 15], ...(edit ? [[<span key="o" className="sr">จัดการ</span>, 17, true] as [React.ReactNode, number, boolean]] : [])]} min={edit ? 900 : 720}>
+        <Table cols={[['ยา', 25], ['รูปแบบ', 10], ['ต้องมี', 11, true], ['คงเหลือ', 11, true], ['หมดอายุเร็วสุด', 13], ['สถานะ', 14], ...(edit ? [[<span key="o" className="sr">จัดการ</span>, 17, true] as [React.ReactNode, number, boolean]] : [])]} min={edit ? 980 : 780}>
           {rows.map((r) => (
             <tr key={r.id}>
               <td className="n">{edit ? <Link className="full" href={`/drugs/${r.id}`} >{r.name}</Link> : r.name}</td>
               <td className="mute">{r.form}</td>
+              <td className="r">{r.required ? <>{r.required}<span className="u"> {r.unit}</span></> : <span className="none">ยังไม่ได้ตั้ง</span>}</td>
               <td className="r">{r.balance}<span className="u"> {r.unit}</span></td>
               <td>{r.expiry ? thDate(r.expiry) : '–'}</td>
               <td>{r.expiry ? <Left expiry={r.expiry} today={today} /> : <span className="none">ไม่มีในคลัง</span>}</td>
