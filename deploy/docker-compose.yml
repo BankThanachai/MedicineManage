@@ -24,6 +24,7 @@ services:
       timeout: 5s
       retries: 20
     mem_limit: 256m
+    security_opt: ["no-new-privileges:true"]
     logging: *logging
 
   web:
@@ -41,6 +42,12 @@ services:
       db: { condition: service_healthy }
     # includes the Chromium started for each PDF; keeps a problem here from taking FitWork's memory
     mem_limit: 768m
+    # the droplet has one CPU: FitWork goes first when both want it, and this never takes all of it
+    cpus: 0.8
+    cpu_shares: 256
+    pids_limit: 300
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     logging: *logging
 
 volumes:

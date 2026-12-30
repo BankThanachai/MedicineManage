@@ -6,15 +6,18 @@ import '@fontsource/noto-sans-thai/400.css';
 import '@fontsource/noto-sans-thai/500.css';
 import '@fontsource/noto-sans-thai/600.css';
 import './globals.css';
+import { connection } from 'next/server';
+import { NoInspect } from '@/components/no-inspect';
 import { HOSPITAL_SYSTEM } from '@/lib/options';
 
 export const metadata: Metadata = { title: { default: HOSPITAL_SYSTEM, template: `%s — ${HOSPITAL_SYSTEM}` }, robots: { index: false } };
 export const viewport: Viewport = { themeColor: '#ffffff' };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  await connection(); // every page is made per request: its scripts need the nonce set in proxy.ts
   return (
     <html lang="th">
-      <body>{children}</body>
+      <body>{children}<NoInspect /></body>
     </html>
   );
 }

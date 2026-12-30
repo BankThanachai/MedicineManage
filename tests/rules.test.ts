@@ -3,6 +3,8 @@ import test from 'node:test';
 import { addMonths, atNow, isoOf, isIsoDate, parseThDate, thDate } from '@/lib/dates';
 import { alertDate, isNear, timeLeft } from '@/lib/expiry';
 import { shortName } from '@/lib/options';
+import { giveBack, takeAttempt } from '@/lib/limit';
+import { easyToGuess, newPassword } from '@/lib/password';
 
 test('พ.ศ. and ค.ศ. years both read as the same day', () => {
   assert.equal(parseThDate('08/06/2570'), '2027-06-08');
@@ -44,4 +46,20 @@ test('time left', () => {
 });
 test('short name skips a leading vowel', () => {
   assert.equal(shortName({ prefix: 'พว.', firstName: 'กมลวรรณ', lastName: 'เจริญ' }), 'พว. กมลวรรณ จ.');
+});
+
+test('passwords that are easy to guess', () => {
+  for (const p of ['P@ssw0rd123', 'password', 'Password1!', '12345678', '30/12/2569', 'aaaaaaaa', 'admin1234', 'Medicine2026', 'qwerty99', 'Welcome!!1', 'abcd1234', '!!Hospital2569', 'adminadmin', 'somying.k99', 'Somying2026']) assert.ok(easyToGuess(p, 'somying.k'), p);
+  for (const p of ['first-pass-1', 'second-pass', 'm2pn-fBgg-GFp2', 'กาแฟเย็นแก้วที่สอง', 'correct horse battery', 'blue-river-42', 'Passport-to-Mars']) assert.ok(!easyToGuess(p, 'somying.k'), p);
+  for (let i = 0; i < 2000; i++) assert.ok(!easyToGuess(newPassword(), 'somying.k'));
+});
+
+test('sign-in attempts per address', () => {
+  const t = 1_000_000;
+  for (let i = 0; i < 60; i++) assert.ok(takeAttempt('a', t));
+  assert.ok(!takeAttempt('a', t));
+  assert.ok(takeAttempt('b', t));
+  giveBack('a');
+  assert.ok(takeAttempt('a', t) && !takeAttempt('a', t));
+  assert.ok(takeAttempt('a', t + 5 * 60_000));
 });

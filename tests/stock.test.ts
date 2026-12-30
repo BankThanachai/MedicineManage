@@ -194,6 +194,23 @@ test('a drug with transactions cannot be deleted; an unused one can, and can be 
     assert.equal(x.filter((y) => y.status === 'fulfilled').length, 1);
   }
 });
+test('many wrong passwords at the same moment do not get past the lock', async () => {
+  const u = await createUser(admin, { ...person, role: 'NURSE', username: 'burst.a', password: 'long-enough-1' });
+  const now = new Date(), r = await Promise.all(Array.from({ length: 12 }, () => checkLogin('burst.a', 'wrong', now, '203.0.113.9')));
+  assert.equal(r.filter((x) => /ไม่ถูกต้อง/.test(x.error ?? '')).length, 8);
+  assert.equal(r.filter((x) => /5 นาที/.test(x.error ?? '')).length, 4);
+  assert.match((await checkLogin('burst.a', 'long-enough-1')).error ?? '', /5 นาที/);
+  assert.ok((await checkLogin('burst.a', 'long-enough-1', new Date(now.getTime() + 6 * 60_000))).user);
+  const { failedLogins, lockedUntil } = await db.user.findUniqueOrThrow({ where: { id: u.id } });
+  assert.deepEqual([failedLogins, lockedUntil], [0, null]);
+  // written down with the address, without what was typed
+  assert.equal(await db.auditLog.count({ where: { action: 'login.failed', userId: null, detail: 'burst.a จาก 203.0.113.9' } }), 8);
+  await checkLogin('my-secret-typed-here', 'x', now, '203.0.113.9');
+  assert.equal(await db.auditLog.count({ where: { detail: { contains: 'secret' } } }), 0);
+  await assert.rejects(resetPassword(admin, u.id, 'P@ssw0rd123'), /เดาง่าย/);
+  await assert.rejects(changeOwnPassword(u.id, 'long-enough-1', 'burst2026xx'), /เดาง่าย/);
+});
+
 test('login, lock after repeated failures, suspend, reset, change own password', async () => {
   const u = await createUser(admin, { ...person, role: 'NURSE', username: 'Nurse.A', password: 'first-pass-1' });
   assert.equal(u.username, 'nurse.a');

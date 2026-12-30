@@ -1,6 +1,8 @@
 'use server';
 import { revalidatePath } from 'next/cache';
+import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { giveBack, takeAttempt } from '@/lib/limit';
 import type { Perm } from '@/lib/options';
 import { allowed, currentUser, endOtherSessions, endSession, startSession } from '@/lib/session';
 import * as stock from '@/lib/stock';
@@ -26,8 +28,12 @@ async function run<T extends object>(perm: Perm, work: (userId: number) => Promi
 export async function login(_: { error: string; username: string }, form: FormData) {
   const username = String(form.get('username') ?? ''), password = String(form.get('password') ?? '');
   if (!username.trim() || !password) return { error: 'ใส่ Username และ Password', username };
-  const r = await users.checkLogin(username, password);
+  // the last address is the one Caddy adds itself; anything before it was sent by the browser
+  const ip = (await headers()).get('x-forwarded-for')?.split(',').at(-1)?.trim() || 'local';
+  if (!takeAttempt(ip)) return { error: 'เข้าสู่ระบบผิดจากเครือข่ายนี้หลายครั้ง รอ 5 นาทีแล้วลองใหม่', username };
+  const r = await users.checkLogin(username, password, new Date(), ip);
   if (!r.user) return { error: r.error, username };
+  giveBack(ip);
   await startSession(r.user.id, form.get('remember') === 'on');
   redirect('/');
 }
