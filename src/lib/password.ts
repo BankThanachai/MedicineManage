@@ -11,6 +11,13 @@ export function easyToGuess(password: string, username: string) {
   return username.split(/[._]/).some((part) => part.length >= 4 && low.includes(part));
 }
 
+/** Why this password cannot be used, or ''. The forms show it; the server checks it again. */
+export function passwordProblem(password: string, username: string) {
+  if (password.length < 8) return 'รหัสผ่านต้องมีอย่างน้อย 8 ตัว';
+  if (new TextEncoder().encode(password).length > 72) return 'รหัสผ่านยาวเกินไป'; // bcrypt reads no further
+  return easyToGuess(password, username) ? 'รหัสผ่านนี้เดาง่ายเกินไป อย่าใช้ชื่อบัญชี ตัวเลขล้วน หรือคำที่ใช้กันบ่อย เช่น password' : '';
+}
+
 /** 12 characters without look-alikes (0/O, 1/l/I), in groups that are easy to read out. */
 export function newPassword() {
   const set = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789', out: string[] = [];

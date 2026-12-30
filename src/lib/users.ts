@@ -3,7 +3,7 @@ import type { Role } from '@/generated/prisma/enums';
 import { Prisma } from '@/generated/prisma/client';
 import { db } from './db';
 import { POSITIONS, PREFIXES, ROLES, USERNAME_RE, WARDS } from './options';
-import { easyToGuess } from './password';
+import { passwordProblem } from './password';
 import { RuleError } from './stock';
 
 const MAX_FAILS = 8;
@@ -33,9 +33,8 @@ export async function checkLogin(username: string, password: string, now = new D
 }
 
 const hashPassword = (password: string, username: string) => {
-  if (password.length < 8) throw new RuleError('รหัสผ่านต้องมีอย่างน้อย 8 ตัว');
-  if (Buffer.byteLength(password) > 72) throw new RuleError('รหัสผ่านยาวเกินไป');
-  if (easyToGuess(password, username)) throw new RuleError('รหัสผ่านนี้เดาง่ายเกินไป อย่าใช้ชื่อบัญชี ตัวเลขล้วน หรือคำที่ใช้กันบ่อย เช่น password');
+  const problem = passwordProblem(password, username);
+  if (problem) throw new RuleError(problem);
   return bcrypt.hash(password, ROUNDS);
 };
 

@@ -5,7 +5,7 @@ import { addMonths, atNow, isoOf, isIsoDate, parseThDate, thDate } from '@/lib/d
 import { alertDate, isNear, timeLeft } from '@/lib/expiry';
 import { shortName } from '@/lib/options';
 import { giveBack, takeAttempt } from '@/lib/limit';
-import { easyToGuess, newPassword } from '@/lib/password';
+import { easyToGuess, newPassword, passwordProblem } from '@/lib/password';
 
 test('พ.ศ. and ค.ศ. years both read as the same day', () => {
   assert.equal(parseThDate('08/06/2570'), '2027-06-08');
@@ -53,6 +53,11 @@ test('passwords that are easy to guess', () => {
   for (const p of ['P@ssw0rd123', 'password', 'Password1!', '12345678', '30/12/2569', 'aaaaaaaa', 'admin1234', 'Medicine2026', 'qwerty99', 'Welcome!!1', 'abcd1234', '!!Hospital2569', 'adminadmin', 'somying.k99', 'Somying2026']) assert.ok(easyToGuess(p, 'somying.k'), p);
   for (const p of ['first-pass-1', 'second-pass', 'm2pn-fBgg-GFp2', 'กาแฟเย็นแก้วที่สอง', 'correct horse battery', 'blue-river-42', 'Passport-to-Mars']) assert.ok(!easyToGuess(p, 'somying.k'), p);
   for (let i = 0; i < 2000; i++) assert.ok(!easyToGuess(newPassword(), 'somying.k'));
+  assert.match(passwordProblem('', 'a.b'), /8 ตัว/);
+  assert.match(passwordProblem('ab-cd-1', 'a.b'), /8 ตัว/);
+  assert.match(passwordProblem('ก'.repeat(5) + 'ขคงจฉชซฌญฎฏฐฑฒณดตถทธ', 'a.b'), /ยาวเกินไป/); // 25 letters, 75 bytes
+  assert.match(passwordProblem('P@ssw0rd123', 'a.b'), /เดาง่าย/);
+  assert.equal(passwordProblem('blue-river-42', 'a.b'), '');
 });
 
 test('sign-in attempts per address', () => {
